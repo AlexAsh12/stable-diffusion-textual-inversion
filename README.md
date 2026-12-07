@@ -1,17 +1,22 @@
- <div align="center">
+<div align="center">
 
-# Diffusion Model Personalization
-### via Textual Inversion
+# Diffusion Model Personalization via Textual Inversion
 
-**Personalizing Stable Diffusion by learning new visual concepts from a handful of reference images.**
+**Teaching Stable Diffusion a new visual concept from five photos, by training a single word embedding.**
+
+![Python](https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
+![Diffusers](https://img.shields.io/badge/Hugging%20Face-Diffusers-FFD21E?logo=huggingface&logoColor=black)
+![Stable Diffusion](https://img.shields.io/badge/Stable%20Diffusion-v1.5-6E44FF)
+![Colab](https://img.shields.io/badge/Google-Colab-F9AB00?logo=googlecolab&logoColor=white)
+
+[Overview](#overview) · [Results](#results) · [Method](#method) · [Analysis](#analysis) · [Reproduce](#reproducing-the-experiments) · [Report](AI_Textual_Inversion_Report.pdf)
 
 <br>
 
-<img src="Capture_Textual_Inversion_cat.PNG" width="750" alt="Diffusion denoising process">
+<img src="Capture_Textual_Inversion_cat.PNG" width="900" alt="Reverse diffusion: a Russian Blue cat emerging from noise on a cobblestone street">
 
-<br>
-
-`PyTorch` · `Stable Diffusion` · `Hugging Face Diffusers` · `CLIP`
+<sub>Reverse diffusion for the prompt <code>"a photo of a &lt;cat2&gt; on a cobblestone street"</code>, from pure noise to the final image.</sub>
 
 </div>
 
@@ -19,134 +24,143 @@
 
 ## Overview
 
-This project implements **Textual Inversion**, a parameter-efficient personalization technique for pretrained text-to-image diffusion models.
+[Textual Inversion](https://arxiv.org/abs/2208.01618) personalizes a pretrained text-to-image model **without touching its weights**.
+A new placeholder token, `<cat2>`, is added to the CLIP tokenizer, and only its embedding vector (768 values) is optimized so that Stable Diffusion learns to associate it with a specific cat.
+Once trained, `<cat2>` can be used in any prompt like an ordinary word.
 
-The objective is to teach Stable Diffusion a new visual concept using only **3–5 reference images**, without fine-tuning the underlying generative model.
+| | |
+|---|---|
+| **Base model** | `stable-diffusion-v1-5` (VAE, U-Net and CLIP text encoder all frozen) |
+| **Trainable parameters** | 1 embedding vector, 768 values, well under 0.01 % of the model |
+| **Training data** | 5 photos of a Russian Blue cat |
+| **Evaluation** | CLIP-I (image fidelity) and CLIP-T (prompt alignment) with `clip-vit-base-patch32` |
 
-Instead of updating millions of model parameters, Textual Inversion introduces a new placeholder token (`<cat2>`) and optimizes its embedding in the text encoder's latent space. The learned token can then be used in natural language prompts to generate the personalized concept in previously unseen contexts.
-
-The project covers the complete workflow: implementation, experimental evaluation, qualitative analysis, and proposed improvements.
-
-*Developed as Assignment 3 for CSE4007 – Artificial Intelligence, Hanyang University (May 2026).*
-
-## Methodology
-
-### 1. Learning a New Token
-
-- Extend the CLIP tokenizer with a new placeholder token (`<cat2>`).
-- Initialize its embedding using an existing semantic token (`cat`).
-- Freeze the pretrained VAE, U-Net, and text encoder weights.
-- Optimize only the new token embedding (approximately 768 parameters for CLIP ViT-L/14).
-
-### 2. Training Pipeline
-
-The training process follows the latent diffusion framework:
-
-1. **Latent encoding:** Encode reference images into the latent space using the VAE.
-2. **Forward diffusion:** Add Gaussian noise to the latent representations at randomly sampled timesteps.
-3. **Noise prediction:** Condition the U-Net on text embeddings containing the new placeholder token.
-4. **Optimization:** Minimize the mean squared error between predicted and actual noise using AdamW.
-
-### 3. Experimental Evaluation
-
-The robustness of Textual Inversion was investigated by varying four experimental parameters:
-
-| Parameter | Baseline | Variations |
-|---|---|---|
-| Reference images | 5 | 1, 3 |
-| Learning rate | 5 × 10⁻⁴ | 1 × 10⁻⁴, 1 × 10⁻³ |
-| Training steps | 1,000 | 500, 2,000 |
-| Initializer token | `cat` | `animal`, `object` |
-
-Generated images were evaluated using two complementary CLIP metrics:
-
-- **CLIP-I:** Image-to-image similarity, measuring concept fidelity.
-- **CLIP-T:** Image-to-text similarity, measuring alignment with the input prompt.
+*Assignment 3 of CSE4007 Artificial Intelligence, Hanyang University (Seoul), May 2026.*
 
 ## Results
 
-### Qualitative Evaluation
+### Before and after training
 
-The learned concept corresponds to a Russian Blue cat, characterized by its grey coat and yellow eyes.
+<p align="center">
+  <img src="assets/reference_images.jpg" width="900" alt="The five reference photos of the Russian Blue cat"><br>
+  <sub><b>Input:</b> the five reference photos used for training.</sub>
+</p>
 
-After training, the model successfully reproduces the cat's visual identity across different prompts and artistic styles.
+<p align="center">
+  <img src="assets/generated_cat2.jpg" width="900" alt="Five images generated with the learned token"><br>
+  <sub><b>Output:</b> images generated with the learned <code>&lt;cat2&gt;</code> token. Grey coat, yellow-green eyes and body shape are preserved.</sub>
+</p>
 
-Tested contexts included:
-- A cat on a cobblestone street.
-- A cat in a modern art gallery.
-- A painting of the learned cat.
-- A cat in the snow.
+### New contexts
 
-One notable failure occurred with the snow prompt: the model retained an indoor wooden-floor background from the reference images instead of generating the requested snowy environment. This illustrates the entanglement between learned visual identity and background information.
+The learned token is combined with prompts that never appear in the training data (1 000 training steps):
 
-### Quantitative Evaluation
+<table>
+  <tr>
+    <td align="center"><img src="assets/prompt_cobblestone.jpg" width="200"><br><sub>"a photo of a &lt;cat2&gt;<br>on a cobblestone street"</sub></td>
+    <td align="center"><img src="assets/prompt_gallery.jpg" width="200"><br><sub>"a photo of a &lt;cat2&gt;<br>in a modern gallery"</sub></td>
+    <td align="center"><img src="assets/prompt_painting.jpg" width="200"><br><sub>"a painting of a #lt;cat2#gt;"</sub><br><br></td>
+    <td align="center"><img src="assets/prompt_snow.jpg" width="200"><br><sub>"a photo of a &lt;cat2&gt;<br>in the snow"</sub></td>
+  </tr>
+  <tr>
+    <td align="center">CLIP-I <b>0.820</b><br>CLIP-T <b>0.318</b></td>
+    <td align="center">CLIP-I <b>0.919</b><br>CLIP-T <b>0.256</b></td>
+    <td align="center">CLIP-I <b>0.868</b><br>CLIP-T <b>0.226</b></td>
+    <td align="center">CLIP-I <b>0.849</b><br>CLIP-T <b>0.236</b></td>
+  </tr>
+</table>
 
-CLIP scores obtained after 1,000 training steps:
+| Metric | Measures | Average |
+|---|---|---:|
+| **CLIP-I** | Cosine similarity between generated and reference image | **0.864** |
+| **CLIP-T** | Cosine similarity between generated image and prompt | **0.259** |
 
-| Inference prompt | CLIP-I | CLIP-T |
-|---|---:|---:|
-| Cobblestone street | 0.8202 | 0.3179 |
-| Modern gallery | 0.9187 | 0.2557 |
-| Painting | 0.8678 | 0.2264 |
-| Snow | 0.8492 | 0.2356 |
-| **Average** | **0.8640** | **0.2590** |
+Identity is preserved very well (high CLIP-I), while prompt alignment is weaker.
+The clearest example is the snow prompt: the model kept an indoor wooden floor, a background shared by the reference photos, instead of generating snow.
 
-The results show strong image-to-image similarity across the tested contexts, while text-image alignment remains more limited. This highlights the trade-off between preserving concept identity and following contextual prompts.
+## Method
 
-## Success & Failure Analysis
+```mermaid
+flowchart LR
+    A["Reference images"] --> B["VAE encoder<br>(frozen)"]
+    B --> C["Latent z"]
+    C --> D["Add noise at<br>random timestep t"]
+    P["'a photo of a #lt;cat2#gt;'"] --> T["CLIP text encoder<br>(frozen, except #lt;cat2#gt;)"]
+    D --> U["U-Net<br>(frozen)"]
+    T --> U
+    U --> L["MSE between predicted<br>and true noise"]
+    L -. "gradient on the<br>#lt;cat2#gt; embedding only" .-> T
+```
 
-**Observed strengths**
-- Efficient personalization through embedding-only optimization.
-- Preservation of the pretrained model's general generative capabilities.
-- Ability to reproduce a specific visual identity in novel contexts.
-- Composition of learned concepts with different textual prompts.
+1. **Tokenizer**: add `<cat2>` to the CLIP tokenizer and initialize its embedding with the embedding of `cat`.
+2. **Freezing**: freeze the VAE, the U-Net and the text encoder. After each backward pass, gradients of every token except `<cat2>` are zeroed.
+3. **Forward diffusion**: encode a reference image into latent space with the VAE and add Gaussian noise at a random timestep.
+4. **Noise prediction**: the U-Net predicts the noise, conditioned on a prompt template containing `<cat2>` (e.g. *"a close-up photo of a `<cat2>`"*).
+5. **Loss**: minimize the latent diffusion objective
 
-**Observed limitations**
-- **Identity drift:** insufficient reference images can make the learned concept difficult to distinguish from its initializer.
-- **Overfitting:** excessive training steps combined with a high learning rate can lead to memorization rather than generalization.
-- **Semantic entanglement:** the learned embedding can capture background characteristics alongside the target identity.
-- **Limited representational capacity:** a single embedding vector may not capture all the fine-grained features of complex concepts.
+$$\mathcal{L} = \mathbb{E}_{z,\epsilon,t}\Big[\big\lVert \epsilon - \epsilon_\theta\big(z_t,\, t,\, \tau_\theta(P)\big)\big\rVert^2\Big]$$
 
-## Proposed Improvements
+where $z_t$ is the noisy latent, $\epsilon$ the true noise, $\epsilon_\theta$ the U-Net and $\tau_\theta(P)$ the text embedding of the prompt.
 
-Several extensions were investigated conceptually to address these limitations:
+### Training configuration
 
-- **Data augmentation:** random horizontal flips, color jitter, and random crops to increase reference-image diversity.
-- **Multi-token representation:** learning multiple placeholder embeddings to increase representational capacity.
-- **Prior-preservation loss:** regularizing the model to retain its original concept distribution.
-- **Cosine embedding regularization:** constraining the learned embedding's deviation from its initializer.
-
-*These are proposed improvements discussed in the report, rather than additional experiments claimed as implemented.*
-
-## Repository Structure
-
-| File | Description |
+| Hyperparameter | Value |
 |---|---|
-| `Assignment3_Textual_Inversion.ipynb` | Main Jupyter notebook: implementation, training, generation, and evaluation |
-| `assignment3_textual_inversion.py` | Python script exported from the notebook |
-| `AI___Textual_Inversion__3.pdf` | Full technical report with methodology, experimental results, figures, and analysis |
-| `Capture_Textual_Inversion_cat.PNG` | Denoising process visualization |
+| Optimizer | AdamW, on the input embeddings only |
+| Learning rate | 5 × 10⁻⁴, scaled by batch size |
+| Batch size | 4 |
+| Training steps | 1 000 |
+| Precision | fp16 for U-Net and VAE, fp32 for the text encoder, with `torch.autocast` |
+| Memory | Gradient checkpointing |
+| Seed | 42 |
 
-## Tech Stack
+## Analysis
 
-- **Deep Learning:** PyTorch
-- **Generative Models:** Stable Diffusion
-- **Model Framework:** Hugging Face Diffusers
-- **Text & Image Evaluation:** CLIP
-- **Environment:** Google Colab, CUDA
+**Strengths**
+- Very cheap: one 768-dimensional vector is trained, so the learned concept is a file of a few kilobytes.
+- No catastrophic forgetting: the base model is unchanged and keeps all its general knowledge.
+- The token composes with arbitrary prompts and styles.
 
-## Reproducing the Experiments
+**Limitations and failure modes**
 
-1. Open `Assignment3_Textual_Inversion.ipynb` in Google Colab.
-2. Select a GPU runtime.
-3. Provide reference images representing the visual concept to learn.
-4. Run the tokenizer setup and model initialization.
-5. Execute the training loop to optimize the placeholder token embedding.
-6. Generate images using the learned token in different prompts.
-7. Run the CLIP-I and CLIP-T evaluation.
+| Failure mode | Cause |
+|---|---|
+| Background entanglement | The embedding also captures the shared indoor background (snow prompt). |
+| Identity drift | With fewer than 3 reference images, the concept is hard to separate from the initializer token. |
+| Overfitting | With many steps (2 000+) and a high learning rate, outputs copy the reference images. |
+| Generic outputs | A poorly chosen initializer token (e.g. `object` instead of `cat`) loses the distinctive features. |
+| Limited capacity | A single vector cannot encode every fine-grained detail of a complex concept. |
+
+**Proposed improvements** (discussed in the report, not implemented)
+- **Data augmentation**: random flips, color jitter and random resized crops to diversify the reference set.
+- **Multi-token representation**: learn several tokens (`<cat2_1> <cat2_2>`) for more capacity.
+- **Prior-preservation loss**: $\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{TI}} + \lambda\,\mathcal{L}_{\text{prior}}$ to limit overfitting.
+- **Cosine regularization**: $\mathcal{L}_{\text{reg}} = 1 - \cos(e_{\texttt{<cat2>}}, e_{\texttt{cat}})$ to keep the embedding close to its initializer.
+
+## Repository structure
+
+| File | Content |
+|---|---|
+| [`Assignment3_Textual_Inversion.ipynb`](Assignment3_Textual_Inversion.ipynb) | Main notebook: setup, training, generation, denoising visualization, CLIP evaluation |
+| [`assignment3_textual_inversion.py`](assignment3_textual_inversion.py) | Python export of the notebook |
+| [`AI_Textual_Inversion_Report.pdf`](AI_Textual_Inversion_Report.pdf) | Full report: method, experiments, figures and analysis |
+| [`Capture_Textual_Inversion_cat.PNG`](Capture_Textual_Inversion_cat.PNG) | Denoising process visualization |
+| [`assets/`](assets) | Images used in this README |
+
+## Reproducing the experiments
+
+1. Open `Assignment3_Textual_Inversion.ipynb` in Google Colab and select a **GPU runtime**.
+2. Put 4 to 6 photos of your concept in a Google Drive folder and set `images_path`, `placeholder_token` and `initializer_token` in the configuration cell.
+3. Run the cells in order: install dependencies, set up the tokenizer and models, train, then generate images with your token.
+4. Run the last section to compute CLIP-I and CLIP-T scores.
+
+## Reference
+
+Gal, R., Alaluf, Y., Atzmon, Y., Patashnik, O., Bermano, A. H., Chechik, G., Cohen-Or, D. (2022).
+*An Image is Worth One Word: Personalizing Text-to-Image Generation using Textual Inversion.* [arXiv:2208.01618](https://arxiv.org/abs/2208.01618)
 
 ---
 
-**Course:** CSE4007 – Artificial Intelligence  
-**Institution:** Hanyang University  
-**Date:** May 2026
+<div align="center">
+<sub>Alexandre Folleas · CSE4007 Artificial Intelligence · Hanyang University · May 2026</sub>
+</div>
